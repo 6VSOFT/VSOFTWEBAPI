@@ -313,11 +313,14 @@ function cleanAppId() { return $('appId').value.trim().replace(/^["'{]+|["'}]+$/
 
 // Served over http(s) (server.js locally, or the Netlify function online) the page calls /api/* on its own
 // origin and the server forwards it to the gateway (no CORS). Opened from a file it calls the gateway directly.
-const viaProxy = location.protocol === 'http:' || location.protocol === 'https:';
+// GitHub Pages is static (no proxy); the gateway allows CORS, so call it directly there.
+const staticHost = /\.github\.io$/i.test(location.hostname);
+const viaProxy = !staticHost && (location.protocol === 'http:' || location.protocol === 'https:');
 function api(base, path, opts = {}) {
   const headers = { ...(opts.headers || {}) };
   const appId = cleanAppId();
   if (appId) headers['AppId'] = appId;
+  if (staticHost && /^http:/i.test(base)) return Promise.reject(new Error('GitHub Pages 是 HTTPS 网页,浏览器会拦截 http:// 的 Demo Server。请在"环境"选 Production (HTTPS :19696),或改用 Netlify 版网页。'));
   if (viaProxy) { headers['X-Target-Base'] = base; return fetch(path, { ...opts, headers }); }
   return fetch(base + path, { ...opts, headers });
 }

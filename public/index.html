@@ -2,14 +2,7 @@
 <html lang="zh">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#1f6feb">
-<link rel="manifest" href="/manifest.webmanifest">
-<link rel="icon" href="/icons/icon-192.png">
-<link rel="apple-touch-icon" href="/icons/icon-192.png">
-<meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Sales Invoice">
+<meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Generate Sales Invoice</title>
 <style>
   :root { --bg:#f5f6f8; --card:#fff; --ink:#1c2430; --mute:#6b7585; --line:#dde1e8; --accent:#1f6feb; --ok:#1a7f37; --err:#cf222e; }
@@ -48,53 +41,6 @@
   pre { background:var(--bg); border:1px solid var(--line); border-radius:6px; padding:10px; overflow:auto; max-height:260px; font-size:12px; margin:8px 0 0; }
   details summary { cursor:pointer; font-weight:600; }
   .note { color:var(--mute); font-size:12px; margin:6px 0 0; }
-
-  /* Phones */
-  @media (max-width:640px) {
-    body { -webkit-text-size-adjust:100%; }
-    main { padding:12px max(12px,env(safe-area-inset-right)) calc(16px + env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left)); gap:12px; }
-    h1 { font-size:18px; }
-    .card { padding:12px; }
-    .grid { grid-template-columns:1fr 1fr; gap:10px; }
-    input, select, textarea { font-size:16px; padding:9px 10px; }   /* >=16px stops iOS zoom-on-focus */
-    button, .btn-link { min-height:42px; }
-    #debtorBtn, .itemBtn { width:42px; }
-    .combo-wrap input { padding-right:46px; }
-    .combo-list { width:100%; max-width:100%; }
-    #itemList { left:0 !important; right:0; top:auto !important; bottom:0; width:100%; max-width:100%; border-radius:12px 12px 0 0; padding-bottom:env(safe-area-inset-bottom); }
-    #itemList .combo-items, .combo-items { max-height:45vh; }
-    .combo-item { padding:11px 12px; }
-
-    /* Line items: one card per row instead of a wide table */
-    .lines-wrap { overflow-x:visible; }
-    .lines-wrap table { min-width:0; }
-    .lines-wrap thead { display:none; }
-    .lines-wrap table, .lines-wrap tbody { display:block; }
-    .lines-wrap tr { display:grid; grid-template-columns:1fr 1fr; gap:8px 10px; padding:12px 0; border-top:1px solid var(--line); }
-    .lines-wrap tr:first-child { border-top:0; padding-top:0; }
-    .lines-wrap td { display:block; padding:0; min-width:0; }
-    .lines-wrap td::before { display:block; font-size:12px; color:var(--mute); margin-bottom:2px; }
-    .lines-wrap td:nth-child(1), .lines-wrap td:nth-child(2) { grid-column:1 / -1; }
-    .lines-wrap td:nth-child(1)::before { content:"货品代码"; }
-    .lines-wrap td:nth-child(2)::before { content:"描述"; }
-    .lines-wrap td:nth-child(3)::before { content:"数量"; }
-    .lines-wrap td:nth-child(4)::before { content:"单位"; }
-    .lines-wrap td:nth-child(5)::before { content:"单价"; }
-    .lines-wrap td:nth-child(6)::before { content:"折扣%"; }
-    .lines-wrap td:nth-child(7)::before { content:"税码"; }
-    .lines-wrap td:nth-child(8)::before { content:"税率%"; }
-    .lines-wrap td:nth-child(9)::before { content:"小计"; }
-    .lines-wrap td.num { text-align:left; padding:0; align-self:end; font-weight:600; font-size:15px; }
-    .lines-wrap td:nth-child(10) { grid-column:1 / -1; }
-    .lines-wrap td:nth-child(10) button { width:100%; color:var(--err); }
-    .lines-wrap td:nth-child(10) button::after { content:" 删除此行"; }
-    .totals { width:100%; }
-    .row > button { flex:1 1 calc(50% - 4px); }
-    .row > #btnSend { flex-basis:100%; order:-1; }
-    #status { flex-basis:100%; }
-    #addLine { flex-basis:100%; }
-  }
-  @media (max-width:360px) { .grid { grid-template-columns:1fr; } }
 
   /* Printable invoice */
   #print { display:none; }
@@ -367,11 +313,14 @@ function cleanAppId() { return $('appId').value.trim().replace(/^["'{]+|["'}]+$/
 
 // Served over http(s) (server.js locally, or the Netlify function online) the page calls /api/* on its own
 // origin and the server forwards it to the gateway (no CORS). Opened from a file it calls the gateway directly.
-const viaProxy = location.protocol === 'http:' || location.protocol === 'https:';
+// GitHub Pages is static (no proxy); the gateway allows CORS, so call it directly there.
+const staticHost = /\.github\.io$/i.test(location.hostname);
+const viaProxy = !staticHost && (location.protocol === 'http:' || location.protocol === 'https:');
 function api(base, path, opts = {}) {
   const headers = { ...(opts.headers || {}) };
   const appId = cleanAppId();
   if (appId) headers['AppId'] = appId;
+  if (staticHost && /^http:/i.test(base)) return Promise.reject(new Error('GitHub Pages 是 HTTPS 网页,浏览器会拦截 http:// 的 Demo Server。请在"环境"选 Production (HTTPS :19696),或改用 Netlify 版网页。'));
   if (viaProxy) { headers['X-Target-Base'] = base; return fetch(path, { ...opts, headers }); }
   return fetch(base + path, { ...opts, headers });
 }
@@ -438,9 +387,6 @@ $('btnSend').onclick = async () => {
 };
 
 addLine({ code: '002', qty: 10, uom: 'UNIT', price: 99 });
-</script>
-<script>
-if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));
 </script>
 </body>
 </html>

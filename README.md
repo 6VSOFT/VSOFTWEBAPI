@@ -7,7 +7,7 @@
 ## 文件
 
 - `sales-invoice.html`:发票表单页面。页面右上角的 **Sales Invoice V2** 按钮会跳转到 `SalesInvoiceV2.html`。
-- `SalesInvoiceV2.html`:V2 页面,与 `sales-invoice.html` 相同,另有:按钮改为返回原页面;客户代码框右侧的 ▾ 下拉按钮,可从 VSOFT(`POST /api/Debtor/GetDebtor/`)读取客户列表、搜索并选择,选中后自动填入客户代码、名称和币种;每行货品代码框右侧也有 ▾ 下拉按钮,从 VSOFT(`GET /api/Item/GetItem`)读取货品列表,可搜索,选中后自动填入该行的货品代码、描述、单位和单价。
+- `SalesInvoiceV2.html`:V2 页面,与 `sales-invoice.html` 相同,另有:按钮改为返回原页面;客户代码框右侧的 ▾ 下拉按钮,可从 VSOFT(`POST /api/Debtor/GetDebtor/`)读取客户列表、搜索并选择,选中后自动填入客户代码、名称和币种;每行货品代码框右侧也有 ▾ 下拉按钮,从 VSOFT 读取货品列表(依次尝试 `POST /api/V2/Item/GetItem` 和 `GET /api/Item/GetItem`),可搜索,选中后自动填入该行的货品代码、描述、单位和单价。
 - `server.js`:本机小服务器,提供页面,并把 `/api/*` 请求转发给 VSOFT 网关(避免浏览器 CORS 拦截)。
 - `netlify/functions/proxy.mts`:在线版使用的同样的转发代理(Netlify 函数)。
 - `netlify.toml`:Netlify 设置,发布 `public` 文件夹。
@@ -42,6 +42,12 @@ http://127.0.0.1:8765/sales-invoice.html
 ## 部署到 Netlify
 
 站点发布 `public/` 文件夹,`/api/*` 由 `netlify/functions/proxy.mts` 处理,无需额外环境变量。可用 Netlify 的 Git 连接部署,或在项目目录运行 `netlify deploy --prod`。
+
+## 部署到 GitHub Pages
+
+仓库设置 Settings → Pages → Build and deployment 选 **Deploy from a branch**,分支 `main`,文件夹 `/ (root)`。根目录的 `index.html` 会跳转到 `sales-invoice.html`。网址:https://6vsoft.github.io/VSOFTWEBAPI/
+
+GitHub Pages 只放静态文件,没有转发代理,页面会直接调用 VSOFT 网关(网关允许跨域)。因为 Pages 是 HTTPS,浏览器会拦截 http:// 的 Demo Server(:9696),所以在 Pages 上只能选 Production (HTTPS :19696)。要用 Demo Server,请用 Netlify 版或本机运行。
 
 ## 注意
 
