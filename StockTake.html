@@ -1,0 +1,437 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Stock Take</title>
+<style>
+  :root { --bg:#f5f6f8; --card:#fff; --ink:#1c2430; --mute:#6b7585; --line:#dde1e8; --accent:#1f6feb; --ok:#1a7f37; --err:#cf222e; --warn:#9a6700; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#12151a; --card:#1a1f27; --ink:#e6e9ee; --mute:#8b95a5; --line:#2b323d; --accent:#58a6ff; --ok:#3fb950; --err:#f85149; --warn:#d29922; }
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:14px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif; }
+  main { max-width:1100px; margin:0 auto; padding:16px; display:grid; gap:16px; }
+  h1 { font-size:20px; margin:0; }
+  .topbar { display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; }
+  .btn-link { padding:7px 14px; border:1px solid var(--accent); border-radius:6px; color:var(--accent); text-decoration:none; font-weight:600; }
+  .btn-link:hover { background:var(--accent); color:#fff; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:16px; }
+  .card h2 { font-size:15px; margin:0 0 12px; }
+  .grid { display:grid; gap:12px; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); }
+  label { display:block; font-size:12px; color:var(--mute); margin-bottom:2px; }
+  input, select, textarea { width:100%; padding:7px 9px; border:1px solid var(--line); border-radius:6px; background:var(--bg); color:var(--ink); font:inherit; }
+  textarea { font-family:ui-monospace,Consolas,monospace; font-size:12px; min-height:60px; }
+  button { padding:7px 14px; border:1px solid var(--line); border-radius:6px; background:var(--card); color:var(--ink); font:inherit; cursor:pointer; }
+  button.primary { background:var(--accent); border-color:var(--accent); color:#fff; }
+  button:disabled { opacity:.5; cursor:default; }
+  .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+  .row label.inline { display:flex; align-items:center; gap:4px; margin:0; font-size:13px; color:var(--ink); }
+  .row label.inline input { width:auto; }
+  details summary { cursor:pointer; font-weight:600; }
+  .note { color:var(--mute); font-size:12px; margin:6px 0 0; }
+  .status { font-size:13px; white-space:pre-wrap; }
+  .status.ok { color:var(--ok); } .status.err { color:var(--err); } .status.warn { color:var(--warn); }
+  pre { background:var(--bg); border:1px solid var(--line); border-radius:6px; padding:10px; overflow:auto; max-height:300px; font-size:12px; margin:8px 0 0; }
+  .tbl-wrap { overflow:auto; max-height:65vh; border:1px solid var(--line); border-radius:6px; margin-top:10px; }
+  table { width:100%; border-collapse:collapse; min-width:720px; }
+  th { position:sticky; top:0; background:var(--card); text-align:left; font-size:12px; color:var(--mute); font-weight:500; padding:6px; border-bottom:1px solid var(--line); z-index:1; }
+  td { padding:3px 6px; border-bottom:1px solid var(--line); vertical-align:middle; }
+  td.num, th.num { text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
+  td input { padding:4px 6px; text-align:right; }
+  td.desc { color:var(--mute); }
+  tr.diff td.d { font-weight:600; }
+  td.d.pos { color:var(--ok); } td.d.neg { color:var(--err); }
+  .summary { font-size:13px; color:var(--mute); }
+</style>
+</head>
+<body>
+<main>
+  <div class="topbar">
+    <h1>Stock Take</h1>
+    <a class="btn-link" href="SalesInvoiceV2.html">← Sales Invoice V2</a>
+  </div>
+
+  <details class="card" id="conn">
+    <summary>连接设置 (VSOFT Web API)</summary>
+    <div class="grid" style="margin-top:12px">
+      <div><label>环境</label>
+        <select id="env">
+          <option value="http://vsoftapi.vsoft2u.my:9696">Demo Server (API :9696)</option>
+          <option value="https://vsoftapi.vsoft2u.my:19696">Production (HTTPS :19696)</option>
+          <option value="">自定义</option>
+        </select></div>
+      <div><label>Base URL</label><input id="baseUrl" value="http://vsoftapi.vsoft2u.my:9696"></div>
+      <div><label>Login 路径</label><input id="loginPath" value="/api/Server/Login"></div>
+      <div><label>AppId (请求头)</label><input id="appId" autocomplete="off"></div>
+      <div><label>账号 (UserID)</label><input id="user" autocomplete="off"></div>
+      <div><label>密码 <span style="font-weight:normal"><input type="checkbox" id="showPass" style="width:auto;margin:0 2px 0 8px;vertical-align:middle">显示</span></label><input id="pass" type="password" autocomplete="new-password"></div>
+    </div>
+    <div style="margin-top:12px"><label>Login 请求体 (JSON,{{user}} / {{pass}} 会被替换)</label>
+      <textarea id="loginBody">{ "UserID": "{{user}}", "Password": "{{pass}}" }</textarea></div>
+    <div class="grid" style="margin-top:12px">
+      <div><label>Token 在响应中的字段名</label><input id="tokenField" value="Token"></div>
+      <div><label>Authorization 头的内容</label>
+        <select id="authMode">
+          <option value="jwt" selected>JWTToken(没有则用 Token)</option>
+          <option value="token">Token</option>
+          <option value="bearer">Bearer + JWTToken</option>
+        </select></div>
+      <div><label>库存余额路径</label><input id="balPath" value="/api/Report/Stock/StockBalance"></div>
+      <div><label>Stock Adjustment 路径</label><input id="adjPath" value="/api/StockAdjustment/"></div>
+      <div><label>明细字段名</label><input id="dtlKey" value="ADJDTL"></div>
+    </div>
+    <p class="note">AppId、账号和环境与 Sales Invoice 页面共用(只记在本浏览器),密码不保存。Postman 的 Create Stock Adjustment 示例没有列出明细字段名,这里按 Stock Issue 的 ISSDTL 推测为 ADJDTL,如不对请在这里修改。</p>
+  </details>
+
+  <section class="card">
+    <h2>盘点单</h2>
+    <div class="grid">
+      <div><label>日期</label><input id="docDate" type="date"></div>
+      <div><label>描述 (Description)</label><input id="desc"></div>
+      <div><label>参考 (RefDocNo)</label><input id="refNo"></div>
+      <div><label>仓库 (Location,留空 = 全部)</label><input id="location" placeholder="例如 HQ"></div>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>货品与实盘数量</h2>
+    <div class="row">
+      <button class="primary" id="btnLoad">载入全部货品和库存</button>
+      <input id="search" placeholder="搜索货品代码或描述" style="max-width:260px">
+      <label class="inline"><input type="checkbox" id="onlyCounted">只显示已输入实盘</label>
+      <label class="inline"><input type="checkbox" id="onlyDiff">只显示有差异</label>
+      <button id="btnClear">清空实盘数量</button>
+    </div>
+    <div class="status" id="loadStatus"></div>
+    <div class="tbl-wrap">
+      <table>
+        <thead><tr>
+          <th style="width:16%">货品代码</th><th>描述</th><th style="width:9%">单位</th>
+          <th class="num" style="width:13%">系统数量</th><th class="num" style="width:13%">实盘数量</th><th class="num" style="width:11%">差异</th>
+        </tr></thead>
+        <tbody id="rows"><tr><td colspan="6" class="desc">点"载入全部货品和库存"开始。</td></tr></tbody>
+      </table>
+    </div>
+    <div class="summary" id="summary" style="margin-top:8px"></div>
+    <p class="note">差异 = 实盘数量 − 系统数量。只有输入了实盘数量、且差异不为 0 的行会过账。实盘数量会暂存在本浏览器,刷新页面不会丢失。系统数量读取失败时可以手动输入。</p>
+  </section>
+
+  <section class="card">
+    <h2>过账</h2>
+    <div class="row">
+      <button id="btnJson">查看 JSON</button>
+      <button class="primary" id="btnPost">过账为 Stock Adjustment</button>
+      <span class="status" id="status"></span>
+    </div>
+    <pre id="out" hidden></pre>
+  </section>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const fmt = n => n == null || n === '' || isNaN(n) ? '' : String(Math.round(Number(n) * 10000) / 10000);
+let token = null;
+let rows = [];          // { code, desc, uom, book (number|null), phys (number|null) }
+
+const today = new Date().toISOString().slice(0, 10);
+$('docDate').value = today;
+$('desc').value = 'Stock Take ' + today;
+
+// Shared with the Sales Invoice pages (same origin): AppId, UserID, Base URL, auth mode. Never the password.
+const REMEMBER = ['appId', 'user', 'baseUrl', 'authMode'];
+try {
+  const saved = JSON.parse(localStorage.getItem('si-conn') || '{}');
+  for (const id of REMEMBER) if (saved[id]) $(id).value = saved[id];
+  $('env').value = [...$('env').options].some(o => o.value === $('baseUrl').value) ? $('baseUrl').value : '';
+} catch {}
+function saveConn() {
+  setTimeout(() => { try {
+    const saved = JSON.parse(localStorage.getItem('si-conn') || '{}');
+    for (const id of REMEMBER) saved[id] = $(id).value;
+    localStorage.setItem('si-conn', JSON.stringify(saved));
+  } catch {} }, 0);
+}
+for (const id of REMEMBER) $(id).addEventListener('change', saveConn);
+$('env').addEventListener('change', saveConn);
+$('showPass').onchange = e => { $('pass').type = e.target.checked ? 'text' : 'password'; };
+$('pass').oninput = $('user').oninput = $('appId').oninput = () => { token = null; };
+$('env').onchange = () => { token = null; if ($('env').value) $('baseUrl').value = $('env').value; };
+$('baseUrl').oninput = () => { token = null; $('env').value = [...$('env').options].some(o => o.value === $('baseUrl').value) ? $('baseUrl').value : ''; };
+
+function setStatus(el, msg, cls = '') { $(el).textContent = msg; $(el).className = 'status ' + cls; }
+
+// ---------- API helpers (same as SalesInvoiceV2.html) ----------
+const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+function cleanAppId() { return $('appId').value.trim().replace(/^["'{]+|["'}]+$/g, '').trim(); }
+const staticHost = /\.github\.io$/i.test(location.hostname);
+const viaProxy = !staticHost && (location.protocol === 'http:' || location.protocol === 'https:');
+function api(base, path, opts = {}) {
+  const headers = { ...(opts.headers || {}) };
+  const appId = cleanAppId();
+  if (appId) headers['AppId'] = appId;
+  if (staticHost && /^http:/i.test(base)) return Promise.reject(new Error('GitHub Pages 是 HTTPS 网页,浏览器会拦截 http:// 的 Demo Server。请在"环境"选 Production (HTTPS :19696),或改用 Netlify 版网页。'));
+  if (viaProxy) { headers['X-Target-Base'] = base; return fetch(path, { ...opts, headers }); }
+  return fetch(base + path, { ...opts, headers });
+}
+async function login(base) {
+  if (!$('user').value.trim() || !$('pass').value) {
+    $('conn').open = true;
+    throw new Error('请先在"连接设置"填写账号和密码(刷新页面后密码需要重新输入)');
+  }
+  const body = $('loginBody').value
+    .replace('{{user}}', JSON.stringify($('user').value).slice(1, -1))
+    .replace('{{pass}}', JSON.stringify($('pass').value).slice(1, -1));
+  const r = await api(base, $('loginPath').value, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body });
+  const text = await r.text();
+  if (!r.ok) throw new Error(`Login 失败 (${r.status}): ${text.slice(0, 200)}`);
+  let j; try { j = JSON.parse(text); } catch { j = { [$('tokenField').value]: text.trim() }; }
+  if (Array.isArray(j)) j = j[0] || {};
+  const t = j[$('tokenField').value] ?? j.Token ?? j.token ?? j.access_token;
+  if (!t) {
+    const msg = j.Message || text.slice(0, 200);
+    const hint = /login fail/i.test(msg) ? '\n账号或密码不正确,或与这个 AppId 不匹配。请在"连接设置"重新输入密码后再试。' : '';
+    throw new Error('Login 失败: ' + msg + hint);
+  }
+  const jwt = j.JWTToken && !String(j.JWTToken).includes('{{') ? String(j.JWTToken) : '';
+  return { token: String(t), jwt };
+}
+function authHeaders() {
+  const mode = $('authMode').value;
+  const auth = mode === 'token' ? token.token
+    : mode === 'bearer' ? 'Bearer ' + (token.jwt || token.token)
+    : (token.jwt || token.token);
+  return { 'Authorization': auth, 'X-API-Key': token.token };
+}
+function base() { return $('baseUrl').value.trim().replace(/\/$/, ''); }
+async function ensureLogin() {
+  if (!GUID.test(cleanAppId())) {
+    $('conn').open = true;
+    throw new Error('AppId 必须是 GUID,格式 xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx。请在"连接设置"填写 AppId、账号和密码');
+  }
+  if (!token) token = await login(base());
+}
+async function callJson(method, path, body) {
+  const opts = { method, headers: body !== undefined ? { 'Content-Type': 'application/json', ...authHeaders() } : authHeaders() };
+  if (body !== undefined) opts.body = JSON.stringify(body);
+  const r = await api(base(), path, opts);
+  const text = await r.text();
+  if (r.status === 401) token = null;
+  let j = null; try { j = JSON.parse(text); } catch {}
+  if (!r.ok) throw new Error(`${r.status} ${(j && j.Message) || text.slice(0, 200)}`);
+  return { j, text };
+}
+const resultArray = j => Array.isArray(j) ? j : j && (j.ResultTable || j.Data || j.Result || j.data);
+
+// ---------- Load items ----------
+async function loadItems() {
+  const attempts = [
+    ['POST', '/api/V2/Item/GetItem', { ItemCode: [] }],
+    ['POST', '/api/V2/Item/GetItem', {}],
+    ['GET', '/api/Item/GetItem']
+  ];
+  const errors = [];
+  for (const [m, p, b] of attempts) {
+    try {
+      const { j } = await callJson(m, p, b);
+      const arr = resultArray(j);
+      if (!Array.isArray(arr)) throw new Error((j && j.Message) || '没有取得货品列表');
+      return arr.filter(x => x && x.ItemCode && x.IsActive !== 'F');
+    } catch (e) { errors.push(`${m} ${p}${b ? ' ' + JSON.stringify(b) : ''}\n  → ${e.message}`); }
+  }
+  throw new Error('读取货品列表失败。已尝试:\n' + errors.join('\n'));
+}
+
+// One row per item + UOM (from ItemDTL; falls back to BaseUOM).
+function itemRows(items) {
+  const out = [];
+  for (const x of items) {
+    const uoms = [...new Set((Array.isArray(x.ItemDTL) ? x.ItemDTL : []).map(d => d && d.UOM).filter(Boolean))];
+    if (!uoms.length) uoms.push(x.BaseUOM || x.UOM || '');
+    for (const u of uoms) out.push({ code: String(x.ItemCode), desc: x.Description || '', uom: String(u), book: null, phys: null });
+  }
+  return out;
+}
+
+// ---------- Load stock balance ----------
+const QTY_KEYS = ['BalQty', 'BalanceQty', 'QtyBalance', 'BalanceQuantity', 'OnHandQty', 'ClosingQty', 'CloseQty', 'Balance', 'Qty', 'Quantity'];
+function qtyKey(row) {
+  for (const k of QTY_KEYS) if (k in row) return k;
+  return Object.keys(row).find(k => /bal.*qty|qty.*bal|balance|on ?hand/i.test(k) && !isNaN(parseFloat(row[k])));
+}
+async function loadBalance() {
+  const loc = $('location').value.trim();
+  const body = { IsPrintActive: true, IsPrintInActive: false, ZeroBalanceOptions: 3, ShowUOMOption: 0, BatchOptions: 1,
+    ItemCode: [], Location: loc ? [loc] : [], ItemGroup: [], ItemType: [] };
+  const { j } = await callJson('POST', $('balPath').value.trim(), body);
+  const arr = resultArray(j);
+  if (!Array.isArray(arr)) throw new Error((j && j.Message) || '库存余额返回格式无法识别');
+  if (!arr.length) return { map: new Map(), sample: null };
+  const sample = arr[0];
+  const qk = qtyKey(sample);
+  if (!qk) return { map: null, sample };
+  const map = new Map();
+  for (const b of arr) {
+    if (!b || !b.ItemCode) continue;
+    const key = b.ItemCode + '\u0000' + (b.UOM || b.BaseUOM || '');
+    map.set(key, (map.get(key) || 0) + (parseFloat(b[qk]) || 0));
+  }
+  return { map, sample, qk };
+}
+
+// ---------- Draft (physical qty) persistence ----------
+const draftKey = () => 'st-draft:' + base() + ':' + $('location').value.trim();
+function saveDraft() {
+  const d = {};
+  for (const r of rows) if (r.phys != null) d[r.code + '\u0000' + r.uom] = r.phys;
+  try { localStorage.setItem(draftKey(), JSON.stringify(d)); } catch {}
+}
+function loadDraft() {
+  try { return JSON.parse(localStorage.getItem(draftKey()) || '{}'); } catch { return {}; }
+}
+
+$('btnLoad').onclick = async () => {
+  $('btnLoad').disabled = true;
+  setStatus('loadStatus', '载入货品列表…');
+  try {
+    await ensureLogin();
+    const items = await loadItems();
+    const newRows = itemRows(items);
+    setStatus('loadStatus', `已载入 ${items.length} 个货品,正在读取库存余额…`);
+    let warn = '';
+    try {
+      const { map, sample } = await loadBalance();
+      if (map) {
+        for (const r of newRows) {
+          const v = map.get(r.code + '\u0000' + r.uom);
+          r.book = v == null ? 0 : v;
+        }
+      } else {
+        warn = '库存余额已返回,但找不到数量字段,请手动输入系统数量。返回的第一行:\n' + JSON.stringify(sample).slice(0, 600);
+      }
+    } catch (e) {
+      warn = '读取库存余额失败,请手动输入系统数量:\n' + e.message;
+    }
+    const draft = loadDraft();
+    for (const r of newRows) { const v = draft[r.code + '\u0000' + r.uom]; if (v != null) r.phys = v; }
+    rows = newRows;
+    render();
+    setStatus('loadStatus', warn || `已载入 ${items.length} 个货品、${rows.length} 行(货品 × 单位)和库存余额。`, warn ? 'warn' : 'ok');
+  } catch (e) {
+    setStatus('loadStatus', e.message + (e instanceof TypeError ? '(可能是 CORS 或网络问题)' : ''), 'err');
+  } finally { $('btnLoad').disabled = false; }
+};
+
+// ---------- Table ----------
+const diffOf = r => r.phys == null || r.book == null ? null : Math.round((r.phys - r.book) * 10000) / 10000;
+function visibleRows() {
+  const q = $('search').value.trim().toLowerCase();
+  return rows.map((r, i) => [r, i]).filter(([r]) =>
+    (!q || r.code.toLowerCase().includes(q) || r.desc.toLowerCase().includes(q)) &&
+    (!$('onlyCounted').checked || r.phys != null) &&
+    (!$('onlyDiff').checked || (diffOf(r) || 0) !== 0));
+}
+function diffCell(r) {
+  const d = diffOf(r);
+  const cls = d == null || d === 0 ? '' : d > 0 ? 'pos' : 'neg';
+  return `<td class="num d ${cls}">${d == null ? '' : (d > 0 ? '+' : '') + fmt(d)}</td>`;
+}
+function render() {
+  if (!rows.length) { $('rows').innerHTML = '<tr><td colspan="6" class="desc">没有货品。</td></tr>'; summary(); return; }
+  const vis = visibleRows();
+  $('rows').innerHTML = vis.map(([r, i]) => `<tr data-i="${i}" class="${(diffOf(r) || 0) !== 0 ? 'diff' : ''}">
+      <td>${esc(r.code)}</td><td class="desc">${esc(r.desc)}</td><td>${esc(r.uom)}</td>
+      <td class="num"><input type="number" step="any" data-k="book" value="${fmt(r.book)}" placeholder="?"></td>
+      <td class="num"><input type="number" step="any" data-k="phys" value="${fmt(r.phys)}"></td>
+      ${diffCell(r)}</tr>`).join('') || '<tr><td colspan="6" class="desc">没有符合条件的行。</td></tr>';
+  summary();
+}
+function summary() {
+  const counted = rows.filter(r => r.phys != null).length;
+  const lines = adjLines();
+  $('summary').textContent = rows.length
+    ? `共 ${rows.length} 行;已输入实盘 ${counted} 行;将过账 ${lines.length} 行(差异不为 0)。`
+    : '';
+}
+$('rows').addEventListener('input', e => {
+  const k = e.target.dataset.k; if (!k) return;
+  const tr = e.target.closest('tr'); const r = rows[+tr.dataset.i];
+  const v = e.target.value.trim();
+  r[k] = v === '' || isNaN(v) ? null : Number(v);
+  tr.querySelector('td.d').outerHTML = diffCell(r);
+  tr.className = (diffOf(r) || 0) !== 0 ? 'diff' : '';
+  if (k === 'phys') saveDraft();
+  summary();
+});
+// Enter moves to the next physical-qty box for fast counting.
+$('rows').addEventListener('keydown', e => {
+  if (e.key !== 'Enter' || e.target.dataset.k !== 'phys') return;
+  e.preventDefault();
+  const next = e.target.closest('tr').nextElementSibling;
+  const inp = next && next.querySelector('input[data-k="phys"]');
+  if (inp) { inp.focus(); inp.select(); }
+});
+$('search').oninput = render;
+$('onlyCounted').onchange = render;
+$('onlyDiff').onchange = render;
+$('location').onchange = () => { if (rows.length) setStatus('loadStatus', '仓库已更改,请重新载入库存余额。', 'warn'); };
+$('btnClear').onclick = () => {
+  if (!rows.some(r => r.phys != null) || !confirm('清空全部已输入的实盘数量?')) return;
+  for (const r of rows) r.phys = null;
+  saveDraft(); render();
+};
+
+// ---------- Stock Adjustment payload ----------
+function adjLines() {
+  return rows.filter(r => { const d = diffOf(r); return d != null && d !== 0; });
+}
+function payload() {
+  const loc = $('location').value.trim();
+  const doc = {
+    Date: $('docDate').value.replace(/-/g, '/'),
+    Description: $('desc').value.trim() || 'Stock Take',
+  };
+  if ($('refNo').value.trim()) doc.RefDocNo = $('refNo').value.trim();
+  doc[$('dtlKey').value.trim() || 'ADJDTL'] = adjLines().map(r => {
+    const l = { ItemCode: r.code, Description: r.desc, UOM: r.uom, Qty: diffOf(r) };
+    if (loc) l.Location = loc;
+    return l;
+  });
+  return [doc];
+}
+$('btnJson').onclick = () => { $('out').hidden = false; $('out').textContent = JSON.stringify(payload(), null, 2); };
+
+$('btnPost').onclick = async () => {
+  const lines = adjLines();
+  const missingBook = rows.filter(r => r.phys != null && r.book == null).length;
+  if (!rows.length) return setStatus('status', '请先载入货品', 'err');
+  if (!lines.length) return setStatus('status', missingBook ? `有 ${missingBook} 行没有系统数量,无法计算差异` : '没有差异需要过账', 'err');
+  if (!$('docDate').value) return setStatus('status', '请填写日期', 'err');
+  const plus = lines.filter(r => diffOf(r) > 0).length, minus = lines.length - plus;
+  if (!confirm(`确认在 AutoCount 创建 Stock Adjustment?\n日期: ${$('docDate').value}\n仓库: ${$('location').value.trim() || '(默认)'}\n共 ${lines.length} 行(增加 ${plus} 行,减少 ${minus} 行)` +
+    (missingBook ? `\n另有 ${missingBook} 行没有系统数量,不会过账。` : ''))) return;
+  $('btnPost').disabled = true; setStatus('status', '过账中…');
+  const sent = payload();
+  try {
+    await ensureLogin();
+    let res;
+    try { res = await callJson('POST', $('adjPath').value.trim(), sent); }
+    catch (e) { $('out').hidden = false; $('out').textContent = '请求体:\n' + JSON.stringify(sent, null, 2) + '\n\n错误: ' + e.message; throw new Error('API 返回 ' + e.message); }
+    const { j, text } = res;
+    if (j && ((j.Status && j.Status !== 'Success') || (!j.Status && j.Message))) {
+      $('out').hidden = false; $('out').textContent = '请求体:\n' + JSON.stringify(sent, null, 2) + '\n\n响应:\n' + JSON.stringify(j, null, 2);
+      throw new Error(`AutoCount: ${j.Status || ''} ${j.Message || ''}`);
+    }
+    const arr = resultArray(j);
+    const no = Array.isArray(arr) && arr[0] && arr[0].DocNo;
+    setStatus('status', no ? `过账成功,单号 ${no}` : '过账成功', 'ok');
+    $('out').hidden = false; $('out').textContent = j ? JSON.stringify(j, null, 2) : text;
+    if (confirm('过账成功。清空本次的实盘数量草稿?')) { for (const r of rows) r.phys = null; saveDraft(); render(); }
+  } catch (e) {
+    setStatus('status', e.message + (e instanceof TypeError ? '(可能是 CORS 或网络问题)' : ''), 'err');
+  } finally { $('btnPost').disabled = false; }
+};
+</script>
+</body>
+</html>
