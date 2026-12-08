@@ -43,6 +43,10 @@
   tr.diff td.d { font-weight:600; }
   td.d.pos { color:var(--ok); } td.d.neg { color:var(--err); }
   .summary { font-size:13px; color:var(--mute); }
+  .addbar { margin-top:12px; align-items:flex-end; }
+  .addbar > div { display:block; }
+  .desc { color:var(--mute); }
+  tr.flash td { background:color-mix(in srgb, var(--accent) 18%, transparent); }
 </style>
 </head>
 <body>
@@ -104,6 +108,14 @@
       <button id="btnClear">清空实盘数量</button>
     </div>
     <div class="status" id="loadStatus"></div>
+    <div class="row addbar">
+      <div style="flex:2;min-width:200px"><label>货品代码 (ItemCode)</label><input id="addCode" list="codeList" placeholder="下拉选择或输入代码 / 描述" autocomplete="off"></div>
+      <div style="flex:1;min-width:110px"><label>单位 (UOM)</label><select id="addUom"><option value="">—</option></select></div>
+      <div style="flex:1;min-width:110px"><label>实盘数量</label><input id="addQty" type="number" step="any"></div>
+      <div><label>&nbsp;</label><button class="primary" id="btnAdd">加入 / 更新</button></div>
+    </div>
+    <datalist id="codeList"></datalist>
+    <div class="desc" id="addInfo" style="font-size:12px;margin-top:4px"></div>
     <div class="tbl-wrap">
       <table>
         <thead><tr>
@@ -316,12 +328,65 @@ $('btnLoad').onclick = async () => {
     const draft = loadDraft();
     for (const r of newRows) { const v = draft[r.code + '\u0000' + r.uom]; if (v != null) r.phys = v; }
     rows = newRows;
+    fillPickers();
     render();
     setStatus('loadStatus', warn || `已载入 ${items.length} 个货品、${rows.length} 行(货品 × 单位)和库存余额。`, warn ? 'warn' : 'ok');
   } catch (e) {
     setStatus('loadStatus', e.message + (e instanceof TypeError ? '(可能是 CORS 或网络问题)' : ''), 'err');
   } finally { $('btnLoad').disabled = false; }
 };
+
+// ---------- ItemCode / UOM dropdowns ----------
+function fillPickers() {
+  const seen = new Map();
+  for (const r of rows) if (!seen.has(r.code)) seen.set(r.code, r.desc);
+  $('codeList').innerHTML = [...seen].map(([c, d]) => `<option value="${esc(c)}">${esc(d)}</option>`).join('');
+  $('addCode').placeholder = `下拉选择或输入代码 / 描述(共 ${seen.size} 个货品)`;
+  onCodeChange();
+}
+function pickedCode() {
+  const v = $('addCode').value.trim();
+  if (!v) return '';
+  const exact = rows.find(r => r.code.toLowerCase() === v.toLowerCase());
+  return exact ? exact.code : '';
+}
+function onCodeChange() {
+  const code = pickedCode();
+  const list = rows.filter(r => r.code === code);
+  const prev = $('addUom').value;
+  $('addUom').innerHTML = list.length
+    ? list.map(r => `<option value="${esc(r.uom)}">${esc(r.uom)}</option>`).join('')
+    : '<option value="">—</option>';
+  if (list.some(r => r.uom === prev)) $('addUom').value = prev;
+  onUomChange();
+}
+function onUomChange() {
+  const code = pickedCode();
+  const r = rows.find(x => x.code === code && x.uom === $('addUom').value);
+  if (!$('addCode').value.trim()) { $('addInfo').textContent = rows.length ? '' : '请先点"载入全部货品和库存",下拉清单才会有货品代码。'; return; }
+  if (!r) { $('addInfo').textContent = rows.length ? '找不到这个货品代码,请从下拉清单选择。' : '请先点"载入全部货品和库存"。'; return; }
+  $('addInfo').textContent = `${r.desc} · 系统数量 ${r.book == null ? '?' : fmt(r.book)}` + (r.phys != null ? ` · 已输入实盘 ${fmt(r.phys)}` : '');
+  if (r.phys != null && $('addQty').value === '') $('addQty').value = fmt(r.phys);
+}
+$('addCode').addEventListener('input', () => { $('addQty').value = ''; onCodeChange(); });
+$('addUom').onchange = () => { $('addQty').value = ''; onUomChange(); };
+function addPicked() {
+  const code = pickedCode();
+  const r = rows.find(x => x.code === code && x.uom === $('addUom').value);
+  if (!r) { onUomChange(); $('addCode').focus(); return; }
+  const v = $('addQty').value.trim();
+  if (v === '' || isNaN(v)) { $('addInfo').textContent = '请输入实盘数量。'; $('addQty').focus(); return; }
+  r.phys = Number(v);
+  saveDraft(); render();
+  const tr = $('rows').querySelector(`tr[data-i="${rows.indexOf(r)}"]`);
+  if (tr) { tr.classList.add('flash'); tr.scrollIntoView({ block: 'nearest' }); setTimeout(() => tr.classList.remove('flash'), 1200); }
+  $('addCode').value = ''; $('addQty').value = ''; onCodeChange();
+  $('addCode').focus();
+}
+$('btnAdd').onclick = addPicked;
+$('addQty').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); addPicked(); } });
+$('addCode').addEventListener('keydown', e => { if (e.key === 'Enter' && pickedCode()) { e.preventDefault(); $('addQty').focus(); } });
+onUomChange();
 
 // ---------- Table ----------
 const diffOf = r => r.phys == null || r.book == null ? null : Math.round((r.phys - r.book) * 10000) / 10000;
