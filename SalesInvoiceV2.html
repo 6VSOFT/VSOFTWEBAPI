@@ -104,7 +104,8 @@
           <option value="bearer">Bearer + JWTToken</option>
         </select></div>
     </div>
-    <p class="note">账号密码和 token 只保存在当前页面内存中,不会写入浏览器存储。路径和字段名我没能从 Postman 文档确认,请对照 VSOFT 文档修改。</p>
+    <div class="row" style="margin-top:12px"><label style="display:flex;align-items:center;gap:4px;margin:0;font-size:13px"><input type="checkbox" id="rememberPass" style="width:auto">同时记住密码</label><span class="note" id="passNote" style="margin:0"></span></div>
+    <p class="note">AppId、账号和环境会自动保存在本浏览器。勾选"同时记住密码"后,密码以明文保存在本浏览器(与 Stock Take 页面共用),只建议在自己的电脑上使用;公用电脑请不要勾选。Token 只在当前页面内存中。路径和字段名我没能从 Postman 文档确认,请对照 VSOFT 文档修改。</p>
   </details>
 
   <section class="card">
@@ -192,6 +193,19 @@ function saveConn() {
 }
 for (const id of REMEMBER) $(id).addEventListener('change', saveConn);
 $('env').addEventListener('change', saveConn);
+// Optional "remember password": shared with the Stock Take page (same 'st-conn' key), this browser only.
+const readSt = () => { try { return JSON.parse(localStorage.getItem('st-conn') || '{}'); } catch { return {}; } };
+(() => { const st = readSt(); if (st.pass) { $('pass').value = st.pass; $('rememberPass').checked = true; } })();
+function savePass() {
+  const st = readSt();
+  if ($('rememberPass').checked && $('pass').value) st.pass = $('pass').value; else delete st.pass;
+  try { localStorage.setItem('st-conn', JSON.stringify(st)); } catch {}
+}
+$('pass').addEventListener('change', () => { if ($('rememberPass').checked) savePass(); });
+$('rememberPass').onchange = e => {
+  savePass();
+  $('passNote').textContent = e.target.checked ? ($('pass').value ? '已记住密码,下次打开会自动填入。' : '输入密码后会自动记住。') : '已删除保存的密码。';
+};
 $('showPass').onchange = e => { $('pass').type = e.target.checked ? 'text' : 'password'; };
 $('pass').oninput = () => { token = null; };
 $('user').oninput = () => { token = null; };
