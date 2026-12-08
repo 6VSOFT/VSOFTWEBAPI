@@ -85,7 +85,13 @@
       <div><label>Stock Adjustment 路径</label><input id="adjPath" value="/api/StockAdjustment/"></div>
       <div><label>明细字段名</label><input id="dtlKey" value="ADJDTL"></div>
     </div>
-    <p class="note">AppId、账号和环境与 Sales Invoice 页面共用(只记在本浏览器),密码不保存。Postman 的 Create Stock Adjustment 示例没有列出明细字段名,这里按 Stock Issue 的 ISSDTL 推测为 ADJDTL,如不对请在这里修改。</p>
+    <div class="row" style="margin-top:12px">
+      <button class="primary" id="btnSaveConn">保存设置</button>
+      <label class="inline"><input type="checkbox" id="rememberPass">同时记住密码</label>
+      <button id="btnClearConn">清除已保存的设置</button>
+      <span class="status" id="connStatus"></span>
+    </div>
+    <p class="note">修改后会自动保存,下次打开不用再输入。设置只保存在这台电脑的这个浏览器里,不会上传。勾选"同时记住密码"后,密码会以明文保存在本浏览器,只建议在自己的电脑上使用;公用电脑请不要勾选。AppId、账号和环境与 Sales Invoice 页面共用。Postman 的 Create Stock Adjustment 示例没有列出明细字段名,这里按 Stock Issue 的 ISSDTL 推测为 ADJDTL,如不对请在这里修改。</p>
   </details>
 
   <section class="card">
@@ -151,22 +157,56 @@ const today = new Date().toISOString().slice(0, 10);
 $('docDate').value = today;
 $('desc').value = 'Stock Take ' + today;
 
-// Shared with the Sales Invoice pages (same origin): AppId, UserID, Base URL, auth mode. Never the password.
+// Shared with the Sales Invoice pages (same origin): AppId, UserID, Base URL, auth mode.
+// The Stock Take page also keeps its own paths. The password is kept only when the user ticks "remember password".
 const REMEMBER = ['appId', 'user', 'baseUrl', 'authMode'];
-try {
-  const saved = JSON.parse(localStorage.getItem('si-conn') || '{}');
+const ST_FIELDS = ['loginPath', 'loginBody', 'tokenField', 'balPath', 'adjPath', 'dtlKey'];
+const DEFAULTS = Object.fromEntries([...REMEMBER, ...ST_FIELDS, 'pass'].map(id => [id, $(id).value]));
+const readJson = k => { try { return JSON.parse(localStorage.getItem(k) || '{}'); } catch { return {}; } };
+function syncEnv() { $('env').value = [...$('env').options].some(o => o.value === $('baseUrl').value) ? $('baseUrl').value : ''; }
+(() => {
+  const saved = readJson('si-conn'), st = readJson('st-conn');
   for (const id of REMEMBER) if (saved[id]) $(id).value = saved[id];
-  $('env').value = [...$('env').options].some(o => o.value === $('baseUrl').value) ? $('baseUrl').value : '';
-} catch {}
+  for (const id of ST_FIELDS) if (st[id]) $(id).value = st[id];
+  if (st.pass) { $('pass').value = st.pass; $('rememberPass').checked = true; }
+  syncEnv();
+})();
 function saveConn() {
   setTimeout(() => { try {
-    const saved = JSON.parse(localStorage.getItem('si-conn') || '{}');
+    const saved = readJson('si-conn');
     for (const id of REMEMBER) saved[id] = $(id).value;
     localStorage.setItem('si-conn', JSON.stringify(saved));
   } catch {} }, 0);
 }
 for (const id of REMEMBER) $(id).addEventListener('change', saveConn);
 $('env').addEventListener('change', saveConn);
+function saveSt(showMsg) {
+  const st = {};
+  for (const id of ST_FIELDS) st[id] = $(id).value;
+  if ($('rememberPass').checked && $('pass').value) st.pass = $('pass').value;
+  try { localStorage.setItem('st-conn', JSON.stringify(st)); } catch (e) { return setStatus('connStatus', '保存失败: ' + e.message, 'err'); }
+  if (showMsg) setStatus('connStatus', st.pass ? '已保存(包括密码),下次打开会自动填入。' : '已保存(不含密码)。', 'ok');
+}
+// Auto-save: every change is kept, so nothing needs to be typed again next time.
+for (const id of ST_FIELDS) $(id).addEventListener('change', () => saveSt(false));
+$('pass').addEventListener('change', () => { if ($('rememberPass').checked) saveSt(false); });
+$('btnSaveConn').onclick = () => { saveConn(); saveSt(true); };
+$('rememberPass').onchange = e => {
+  saveSt(false);
+  setStatus('connStatus', e.target.checked
+    ? ($('pass').value ? '已记住密码,下次打开会自动填入。' : '输入密码后会自动记住。')
+    : '已删除保存的密码。', 'ok');
+};
+$('btnClearConn').onclick = () => {
+  if (!confirm('清除本浏览器保存的连接设置(AppId、账号、路径和密码)?')) return;
+  localStorage.removeItem('st-conn');
+  const saved = readJson('si-conn');
+  for (const id of REMEMBER) delete saved[id];
+  localStorage.setItem('si-conn', JSON.stringify(saved));
+  for (const [id, v] of Object.entries(DEFAULTS)) $(id).value = v;
+  $('rememberPass').checked = false; syncEnv(); token = null;
+  setStatus('connStatus', '已清除,已恢复默认值。', 'ok');
+};
 $('showPass').onchange = e => { $('pass').type = e.target.checked ? 'text' : 'password'; };
 $('pass').oninput = $('user').oninput = $('appId').oninput = () => { token = null; };
 $('env').onchange = () => { token = null; if ($('env').value) $('baseUrl').value = $('env').value; };
