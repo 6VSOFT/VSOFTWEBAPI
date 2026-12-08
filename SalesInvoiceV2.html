@@ -91,7 +91,7 @@
       <div><label>Invoice 路径 (按文档填写)</label><input id="invPath" value="/api/Invoice"></div>
       <div><label>AppId (请求头)</label><input id="appId" autocomplete="off"></div>
       <div><label>账号 (UserID)</label><input id="user" autocomplete="off"></div>
-      <div><label>密码</label><input id="pass" type="password" autocomplete="off"></div>
+      <div><label>密码 <span style="font-weight:normal"><input type="checkbox" id="showPass" style="width:auto;margin:0 2px 0 8px;vertical-align:middle">显示</span></label><input id="pass" type="password" autocomplete="new-password"></div>
     </div>
     <div style="margin-top:12px"><label>Login 请求体 (JSON,{{user}} / {{pass}} 会被替换)</label>
       <textarea id="loginBody">{ "UserID": "{{user}}", "Password": "{{pass}}" }</textarea></div>
@@ -192,6 +192,9 @@ function saveConn() {
 }
 for (const id of REMEMBER) $(id).addEventListener('change', saveConn);
 $('env').addEventListener('change', saveConn);
+$('showPass').onchange = e => { $('pass').type = e.target.checked ? 'text' : 'password'; };
+$('pass').oninput = () => { token = null; };
+$('user').oninput = () => { token = null; };
 $('env').onchange = () => { token = null; if ($('env').value) $('baseUrl').value = $('env').value; };
 $('baseUrl').oninput = () => { token = null; $('env').value = [...$('env').options].some(o => o.value === $('baseUrl').value) ? $('baseUrl').value : ''; };
 
